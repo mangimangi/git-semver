@@ -4,6 +4,9 @@ All notable changes to git-semver are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+- check-bump in fixing mode decides whether the bump could be pushed (token, source branch on origin, not the target or a release branch, not moved on) before writing anything; by default, when it cannot, it makes no commit and changes no file, fails with the reason and the git-semver bump command, so a local run (git-cicd check) no longer leaves an unpushed bump commit in the checkout. An explicit --fix still makes the commit and says it was not pushed; --no-fix and CI pushes are unchanged
+
 ### Changed
 - README, AGENTS.md, the labels schema's description and the code comments no longer point at git-deps: git-deps.labels.json is described as what an installer (git-vendored first) reads before it installs a version, and GIT_DEPS_OVERRIDES as the variable under which an installer installs a tool at an unreleased ref for one run; both names are historical and kept. Behaviour, file name, variable name and file format are unchanged
 
