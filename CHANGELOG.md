@@ -2,6 +2,21 @@
 
 All notable changes to git-semver are recorded here.
 
+## [0.5.1] - 2026-11-29
+
+### Changed
+- gsv-4fd1: check-bump makes no commit it is not going to push (#139)
+- gsv-3405: the README stops pointing at git-deps (#138)
+- chore: install git-dev v0.1.1 (#137)
+- chore: install git-vendored v0.2.3 (#136)
+- Revert "git-dev is a private vendor: say so in its config" (#135)
+- git-dev is a private vendor: say so in its config (#134)
+- Every pull request runs the upgrade check (plan git-dev-0b7f) (#133)
+- chore: install git-dev v0.1.0 (#131)
+- chore: install git-semver v0.5.0, git-vendored v0.2.1 (#130)
+- chore: install git-deps v0.2.0 (#129)
+- chore: install git-cicd v0.4.2, git-semver v0.3.0, git-vendored v0.1.0 (#128)
+
 ## [Unreleased]
 
 ### Fixed
