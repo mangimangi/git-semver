@@ -945,8 +945,9 @@ def require_on_default_branch(config, rev="HEAD"):
 
 # ── Dependency overrides ────────────────────────────────────────────────────
 #
-# git-deps lets a run resolve a dependency to an unreleased ref through
-# GIT_DEPS_OVERRIDES. A version built or tested that way is not released:
+# An installer (git-vendored) installs a tool at an unreleased ref for one
+# run, for a test, under GIT_DEPS_OVERRIDES (a historical name, kept because
+# installers read it). A version built or tested that way is not released:
 # every path that creates or pushes a version tag or creates a release first
 # asks require_no_override, which only checks that the variable is non-empty
 # (its value is neither parsed nor printed).
