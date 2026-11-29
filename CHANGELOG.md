@@ -2,6 +2,11 @@
 
 All notable changes to git-semver are recorded here.
 
+## [Unreleased]
+
+### Changed
+- README, AGENTS.md, the labels schema's description and the code comments no longer point at git-deps: git-deps.labels.json is described as what an installer (git-vendored first) reads before it installs a version, and GIT_DEPS_OVERRIDES as the variable under which an installer installs a tool at an unreleased ref for one run; both names are historical and kept. Behaviour, file name, variable name and file format are unchanged
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
