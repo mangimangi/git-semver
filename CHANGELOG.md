@@ -2,6 +2,11 @@
 
 All notable changes to git-semver are recorded here.
 
+## [0.6.0] - 2026-12-10
+
+### Changed
+- gsv-8ef4: a new optional config field, latest_release, names the component whose GitHub releases are the repository's latest ("root" for the root): release creates its releases with --latest and every other component's with --latest=false. An adopter does nothing, unless the repository releases several components and has consumers on git-vendored older than 0.0.32: then set latest_release to the component those consumers install.
+
 ## [0.5.1] - 2026-11-29
 
 ### Changed
