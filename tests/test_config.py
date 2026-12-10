@@ -436,3 +436,25 @@ class TestParseChangelogValue:
     def test_object_enabled_false_ignores_other_keys(self):
         cl = {"enabled": False, "file": "CHANGES.md", "ignore_prefixes": ["chore:"]}
         assert git_semver._parse_changelog_value(cl) == (False, None, [])
+
+
+class TestLatestReleaseConfig:
+    def test_is_reserved_not_a_component(self, make_config):
+        path = make_config({"latest_release": "root",
+                            "backend": {"files": ["backend/**"]}})
+        config = git_semver.load_config(path)
+        assert list(git_semver.get_subdirectories(config)) == ["backend"]
+
+    def test_names_a_subdirectory(self, make_config):
+        path = make_config({"latest_release": "backend",
+                            "backend": {"files": ["backend/**"]}})
+        assert git_semver.load_config(path)["latest_release"] == "backend"
+
+    def test_naming_no_component_is_refused(self, make_config):
+        path = make_config({"latest_release": "api",
+                            "backend": {"files": ["backend/**"]}})
+        with pytest.raises(git_semver.SemverError,
+                           match="latest_release is 'api', which names no "
+                                 "component of the config; the components "
+                                 "are root, backend"):
+            git_semver.load_config(path)

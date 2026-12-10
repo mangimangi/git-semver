@@ -28,6 +28,16 @@ per new tag. It never bumps, commits, pushes to the branch or consults the
 commit-subject rules, and refuses (non-zero) a version that the merge set
 but that is already tagged at another commit.
 
+When git-semver's config sets "latest_release" to the name of one
+component ("root" for the root component, else a subdirectory component's
+key), every GitHub release release creates says whether it is the
+repository's latest: that component's releases are created with --latest,
+every other component's with --latest=false, so the repository's latest
+release is always the named component's newest. Without the key the
+`gh release create` calls carry neither flag and the host decides. A value
+that names no component is refused (non-zero) before anything is tagged,
+pushed or released.
+
 No mode runs while a dependency override is active: with GIT_DEPS_OVERRIDES
 set to a non-empty value, release exits non-zero before it tags, pushes or
 releases anything.
@@ -87,8 +97,12 @@ DEFAULT_VERSION_FILE = "VERSION"
 # (git-semver's RESERVED_KEYS).
 SEMVER_RESERVED_KEYS = frozenset({
     "version_file", "files", "updates", "changelog", "install", "bump_on",
-    "push_bump", "default_branch",
+    "push_bump", "default_branch", "latest_release",
 })
+# Names the component whose releases are the repository's latest; the root
+# component is named "root", as git-semver names it in its output.
+LATEST_RELEASE_KEY = "latest_release"
+ROOT_COMPONENT = "root"
 ZERO_SHA = "0" * 40
 
 
@@ -198,11 +212,31 @@ def create_releases():
     """Create GitHub Releases for tags pointing at HEAD."""
     result = run("git", "tag", "--points-at", "HEAD", capture=True)
     tags = [t for t in result.stdout.strip().split("\n") if t and t != "latest"]
+    latest = read_latest_release(read_semver_config())
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     for tag in tags:
-        print(f"Creating release for {tag}")
-        run("gh", "release", "create", tag,
-            "--repo", repo, "--title", tag, "--generate-notes")
+        create_release(tag, repo, latest)
+
+
+def create_release(tag, repo, latest):
+    """`gh release create` for `tag`, marked latest or not when `latest` is set.
+
+    `latest` is the latest_release component (None when the config does not
+    set it: the call is then the plain one and the host decides).
+    """
+    print(f"Creating release for {tag}")
+    cmd = ["gh", "release", "create", tag,
+           "--repo", repo, "--title", tag, "--generate-notes"]
+    if latest is not None:
+        is_latest = tag_component(tag) == latest
+        cmd.append("--latest" if is_latest else "--latest=false")
+    run(*cmd)
+
+
+def tag_component(tag):
+    """The component a version tag belongs to: "root" or its subdirectory."""
+    subdir, sep, _ = tag.rpartition("/")
+    return subdir if sep else ROOT_COMPONENT
 
 
 def first_env(*names):
@@ -452,6 +486,25 @@ def semver_components(config):
     return components
 
 
+def read_latest_release(config):
+    """The "latest_release" component name, or None when it is not set.
+
+    Refuses (non-zero exit) a value that names no component of the config:
+    "root" for the root component, else a subdirectory component's key.
+    """
+    value = config.get(LATEST_RELEASE_KEY)
+    if value is None:
+        return None
+    names = [subdir or ROOT_COMPONENT for subdir, _ in semver_components(config)]
+    if value not in names:
+        print(f"Error: {SEMVER_CONFIG_PATH}: {LATEST_RELEASE_KEY} is "
+              f"{value!r}, which names no component of the config; the "
+              f"components are {', '.join(names)}. Nothing was tagged, "
+              "pushed or released.", file=sys.stderr)
+        sys.exit(1)
+    return value
+
+
 def format_tag(version, subdir=None):
     """vX.Y.Z for the root, <subdir>/vX.Y.Z for a subdirectory."""
     return f"{subdir}/v{version}" if subdir else f"v{version}"
@@ -533,7 +586,9 @@ def handle_tag_landed(trigger):
     base = first_env("CICD_BASE", "GITHUB_EVENT_BEFORE")
     print(f"bump_on is pull_request: releasing {landed[:12]} ({trigger})")
 
-    new, errors = plan_tags(read_semver_config(), landed, base)
+    config = read_semver_config()
+    latest = read_latest_release(config)
+    new, errors = plan_tags(config, landed, base)
     if errors:
         for error in errors:
             print(f"Error: {error}", file=sys.stderr)
@@ -551,9 +606,7 @@ def handle_tag_landed(trigger):
         run("git", "push", "origin", tag)
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     for tag in new:
-        print(f"Creating release for {tag}")
-        run("gh", "release", "create", tag,
-            "--repo", repo, "--title", tag, "--generate-notes")
+        create_release(tag, repo, latest)
     print(f"Released {', '.join(new)} at {landed[:12]}")
 
 
@@ -578,6 +631,8 @@ def require_no_override():
 
 def main():
     require_no_override()
+    # Every mode can tag and release: refuse a bad latest_release first.
+    read_latest_release(read_semver_config())
     if len(sys.argv) < 2:
         cmd_auto()
         return

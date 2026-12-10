@@ -44,8 +44,12 @@ DEFAULT_VERSION_FILE = "VERSION"
 # Keys reserved for root-level config (not subdirectory names)
 RESERVED_KEYS = frozenset({
     "version_file", "files", "updates", "changelog", "install", "bump_on",
-    "push_bump", "default_branch",
+    "push_bump", "default_branch", "latest_release",
 })
+# Names the component whose releases are the repository's latest (read by
+# release); the root component is "root", as in git-semver's output.
+LATEST_RELEASE_KEY = "latest_release"
+ROOT_COMPONENT = "root"
 
 
 class SemverError(Exception):
@@ -66,7 +70,20 @@ def load_config(config_path=None):
 
     # Filter out framework-owned _vendor key
     config = {k: v for k, v in raw.items() if k != "_vendor"}
+    check_latest_release(config, path)
     return config
+
+
+def check_latest_release(config, path):
+    """Refuse a "latest_release" that names no component of the config."""
+    value = config.get(LATEST_RELEASE_KEY)
+    if value is None:
+        return
+    names = [ROOT_COMPONENT, *get_subdirectories(config)]
+    if value not in names:
+        raise SemverError(
+            f"{path}: {LATEST_RELEASE_KEY} is {value!r}, which names no "
+            f"component of the config; the components are {', '.join(names)}")
 
 
 def get_subdirectories(config):

@@ -358,3 +358,137 @@ class TestTagOnMergeProcess:
                                 capture_output=True, text=True, check=False)
         assert result.returncode == 1
         assert f"already tagged at {other}" in result.stderr
+
+
+# ── latest_release: which component's releases are the repository's latest ──
+
+def components_config(**extra):
+    """Root (VERSION) plus two subdirectory components, with `extra` keys."""
+    return json.dumps({
+        "files": ["src/**"], "bump_on": "pull_request",
+        "backend": {"version_file": "backend/VERSION", "files": ["backend/**"]},
+        "frontend": {"version_file": "frontend/VERSION",
+                     "files": ["frontend/**"]},
+        **extra,
+    })
+
+
+def gh_release(tag, *flags):
+    return ("gh", "release", "create", tag, "--repo", "owner/repo",
+            "--title", tag, "--generate-notes", *flags)
+
+
+@pytest.fixture
+def components(repo):
+    """The repo with backend 0.1.0 and frontend 0.1.0 already released."""
+    write(repo, "backend/VERSION", "0.1.0\n")
+    write(repo, "frontend/VERSION", "0.1.0\n")
+    commit(repo, "add components")
+    for tag in ("backend/v0.1.0", "frontend/v0.1.0"):
+        g(repo, "tag", "-a", tag, "-m", tag)
+    g(repo, "push", "-q", "origin", "main")
+    return repo
+
+
+class TestLatestRelease:
+    def test_unset_calls_are_todays(self, components, boundary, monkeypatch):
+        write(components, CONFIG, components_config())
+        merge(components, monkeypatch, version="1.1.0",
+              files={"backend/VERSION": "0.2.0\n"})
+        bar.cmd_auto()
+        assert gh_calls(boundary) == [
+            gh_release("v1.1.0"), gh_release("backend/v0.2.0")]
+
+    def test_named_and_other_component(self, components, boundary,
+                                       monkeypatch):
+        write(components, CONFIG, components_config(latest_release="backend"))
+        merge(components, monkeypatch,
+              files={"backend/VERSION": "0.2.0\n",
+                     "frontend/VERSION": "0.2.0\n"})
+        bar.cmd_auto()
+        assert gh_calls(boundary) == [
+            gh_release("backend/v0.2.0", "--latest"),
+            gh_release("frontend/v0.2.0", "--latest=false")]
+
+    def test_only_other_component_is_not_latest(self, components, boundary,
+                                                 monkeypatch):
+        write(components, CONFIG, components_config(latest_release="backend"))
+        merge(components, monkeypatch, version="1.1.0",
+              files={"frontend/VERSION": "0.2.0\n"})
+        bar.cmd_auto()
+        assert gh_calls(boundary) == [
+            gh_release("v1.1.0", "--latest=false"),
+            gh_release("frontend/v0.2.0", "--latest=false")]
+
+    def test_root_is_named_root(self, components, boundary, monkeypatch):
+        write(components, CONFIG, components_config(latest_release="root"))
+        merge(components, monkeypatch, version="1.1.0",
+              files={"backend/VERSION": "0.2.0\n"})
+        bar.cmd_auto()
+        assert gh_calls(boundary) == [
+            gh_release("v1.1.0", "--latest"),
+            gh_release("backend/v0.2.0", "--latest=false")]
+
+    def test_unknown_component_refused_before_anything(
+            self, components, boundary, monkeypatch, capsys):
+        write(components, CONFIG, components_config(latest_release="api"))
+        _, landed = merge(components, monkeypatch, version="1.1.0",
+                          files={"backend/VERSION": "0.2.0\n"})
+        with pytest.raises(SystemExit) as exc:
+            bar.cmd_auto()
+        assert exc.value.code == 1
+        err = capsys.readouterr().err
+        assert (f"{CONFIG}: latest_release is 'api', which names no component "
+                "of the config; the components are root, backend, frontend"
+                ) in err
+        assert "Nothing was tagged, pushed or released." in err
+        assert tags_at(components, landed) == []
+        assert pushes(boundary) == [] and gh_calls(boundary) == []
+        assert not any(c[:2] == ("git", "tag") for c in boundary)
+
+    def test_unknown_component_refused_by_main_in_every_mode(
+            self, components, boundary, monkeypatch, capsys):
+        write(components, CONFIG, components_config(latest_release="api"))
+        for argv in (["release"], ["release", "bump"], ["release", "publish"]):
+            monkeypatch.setattr(sys, "argv", argv)
+            with pytest.raises(SystemExit) as exc:
+                bar.main()
+            assert exc.value.code == 1
+            assert "latest_release is 'api'" in capsys.readouterr().err
+        assert boundary == []
+
+    def test_create_releases_follows_the_rule(self, components, boundary):
+        write(components, CONFIG, components_config(latest_release="frontend"))
+        commit(components, "bump")
+        for tag in ("v1.1.0", "backend/v0.2.0", "frontend/v0.2.0"):
+            g(components, "tag", "-a", tag, "-m", tag)
+        bar.create_releases()
+        assert sorted(gh_calls(boundary)) == sorted([
+            gh_release("v1.1.0", "--latest=false"),
+            gh_release("backend/v0.2.0", "--latest=false"),
+            gh_release("frontend/v0.2.0", "--latest")])
+
+    def test_create_releases_unset_calls_are_todays(self, components,
+                                                    boundary):
+        write(components, CONFIG, components_config())
+        commit(components, "bump")
+        g(components, "tag", "-a", "backend/v0.2.0", "-m", "backend/v0.2.0")
+        bar.create_releases()
+        assert gh_calls(boundary) == [gh_release("backend/v0.2.0")]
+
+    def test_git_semver_refuses_the_config(self, components):
+        write(components, CONFIG, components_config(latest_release="api"))
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "git-semver"), "version"],
+            cwd=components, capture_output=True, text=True)
+        assert result.returncode == 1
+        assert (f"Error: {CONFIG}: latest_release is 'api', which names no "
+                "component of the config; the components are root, backend, "
+                "frontend") in result.stderr
+
+    def test_git_semver_accepts_a_component(self, components):
+        write(components, CONFIG, components_config(latest_release="root"))
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "git-semver"), "version"],
+            cwd=components, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr

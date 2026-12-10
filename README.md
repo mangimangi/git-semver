@@ -433,6 +433,12 @@ With `bump_on: pull_request`: `git-semver check-bump` raises a missing version b
 
 When the version is bumped. `"merge"` (also when the key is absent) is the bump-on-merge path: `release` bumps after a change lands. `"pull_request"` moves the bump into the pull request: `git-semver check-bump` fails a pull request that changes configured files without raising the version (and, unless `push_bump` is `false`, pushes the missing patch bump to its branch), and `release` with no subcommand only tags the landed commit and publishes it (see [Bumping in the pull request](#bumping-in-the-pull-request-bump_on-pull_request)). Any other value is an error naming the allowed values.
 
+**`latest_release`** (default: unset)
+
+The name of one component whose GitHub releases are the repository's latest: `"root"` for the root component (as git-semver names it in its output), else a [subdirectory component](#subdirectory-configs-monorepo-support)'s key. When it is set, `release` creates that component's releases with `gh release create ... --latest` and every other component's with `--latest=false`, so the repository's latest release is always the named component's newest, also after a merge that releases only other components. When it is unset, the `gh release create` calls carry neither flag and the host decides which release is latest. A value that names no component of the config is refused, naming the field, the value and the components there are: by `release` before anything is tagged, pushed or released, and by every `git-semver` command that reads the config.
+
+Set it in a repository that releases several components when its consumers ask the host for the latest release (`gh api repos/<repo>/releases/latest`), as git-vendored 0.0.31 and older do.
+
 **`changelog`** (default: enabled)
 
 Object with optional keys:
@@ -460,7 +466,7 @@ When enabled, collects commit messages since the last tag, filters out noise pre
 
 Any top-level key in the config that is **not a reserved key** and whose value is a **dict** is treated as a subdirectory configuration. This enables independent versioning of multiple artifacts in the same repo.
 
-Reserved keys: `version_file`, `files`, `updates`, `changelog`, `install` (plus any key starting with `_`).
+Reserved keys: `version_file`, `files`, `updates`, `changelog`, `install`, `bump_on`, `push_bump`, `default_branch`, `latest_release` (plus any key starting with `_`).
 
 Each subdirectory config supports: `version_file`, `files`, `updates`, `changelog`. Tags for subdirectories use the format `<subdir>/vX.Y.Z`.
 
@@ -622,7 +628,7 @@ With `"bump_on": "pull_request"` in `.vendored/configs/git-semver.json`, the bum
 | exists at another commit, and this merge did not change the version file | nothing to release for that component |
 | exists at another commit, and this merge changed the version file to that version | fails (exit 1), naming the tag, the commit that holds it and the fix: bump to a higher version in a new pull request |
 
-Every component is checked before any tag is made, so a failure creates nothing. The new tags are then pushed one by one by name (`git push origin <tag>`, never `--force`, so a tag held elsewhere is never overwritten), with one `gh release create <tag> --generate-notes` each. When every version is already tagged it says so and exits 0, so a second run at the same commit does nothing. Whether the merge changed the version file is read from `CICD_BASE` (else `GITHUB_EVENT_BEFORE`); without one, or with the all-zero SHA, the file counts as changed, so a version already tagged elsewhere fails loudly rather than passing.
+Every component is checked before any tag is made, so a failure creates nothing. The new tags are then pushed one by one by name (`git push origin <tag>`, never `--force`, so a tag held elsewhere is never overwritten), with one `gh release create <tag> --generate-notes` each (plus `--latest` or `--latest=false` when [`latest_release`](#keys) is set). When every version is already tagged it says so and exits 0, so a second run at the same commit does nothing. Whether the merge changed the version file is read from `CICD_BASE` (else `GITHUB_EVENT_BEFORE`); without one, or with the all-zero SHA, the file counts as changed, so a version already tagged elsewhere fails loudly rather than passing.
 
 - The `latest` tag is not created or moved, here or on any other path (see [No `latest` tag](#no-latest-tag)).
 - The commit-subject rules (`chore: bump version`, `chore: install`) are not consulted.

@@ -39,6 +39,11 @@
       "type": "boolean",
       "required": false,
       "description": "With bump_on pull_request: check-bump raises a missing version by a patch and pushes it to the pull request branch (default true); false = check only"
+    },
+    "latest_release": {
+      "type": "string",
+      "required": false,
+      "description": "The component whose GitHub releases are the repository's latest: \"root\" for the root component, else a subdirectory component's key. release creates its releases with --latest and every other component's with --latest=false (default unset: no flag, the host decides); a value naming no component is refused"
     }
   }
 }
